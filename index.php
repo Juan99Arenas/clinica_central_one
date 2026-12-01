@@ -1,296 +1,125 @@
 <?php
+require __DIR__ . '/includes/auth.php';
+exigirRol('admin');
 require __DIR__ . '/includes/conexion.php';
 
-$errores = [];
-$mensajeExito = '';
-$datos = [
-    'nombre'     => '',
-    'apellido'   => '',
-    'correo'     => '',
-    'telefono'   => '',
-    'id_medico'  => '',
-    'fecha_hora' => '',
+$Pacientes = $pdo->query('SELECT id, nombre, apellido, correo, telefono, creado_en FROM Pacientes ORDER BY id DESC')->fetchAll();
+$totalCitas = (int) $pdo->query('SELECT COUNT(*) FROM Citas')->fetchColumn();
+$totalEspecialidades = (int) $pdo->query('SELECT COUNT(*) FROM Especialidades')->fetchColumn();
+
+$mensajes = [
+    'creado'      => 'Paciente creado correctamente.',
+    'actualizado' => 'Paciente actualizado correctamente.',
+    'eliminado'   => 'Paciente eliminado correctamente.',
 ];
+$msg = $_GET['msg'] ?? '';
 
-$medicos = $pdo->query("
-    SELECT m.id, m.nombre, m.apellido, e.nombre_esp
-    FROM Medicos m
-    INNER JOIN Especialidades e ON m.id_especialidad = e.id
-    ORDER BY e.nombre_esp ASC, m.nombre ASC
-")->fetchAll();
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['accion'] ?? '') === 'agendar') {
-    foreach ($datos as $campo => $_) {
-        $datos[$campo] = trim($_POST[$campo] ?? '');
-    }
-
-    $idMedico = filter_var($datos['id_medico'], FILTER_VALIDATE_INT);
-
-    if (!filter_var($datos['correo'], FILTER_VALIDATE_EMAIL)) {
-        $errores[] = 'Ingresa un correo electrónico válido.';
-    }
-    if (!$idMedico) {
-        $errores[] = 'Selecciona una especialidad y un médico.';
-    }
-    if ($datos['fecha_hora'] === '') {
-        $errores[] = 'Selecciona la fecha y hora de tu cita.';
-    }
-    if ($datos['telefono'] !== '' && !preg_match('/^[0-9+\s-]{7,20}$/', $datos['telefono'])) {
-        $errores[] = 'El teléfono debe tener entre 7 y 20 caracteres numéricos.';
-    }
-
-    $pacienteExistente = null;
-    if (empty($errores)) {
-        $stmtBuscar = $pdo->prepare('SELECT id, nombre, apellido, correo FROM Pacientes WHERE correo = :correo LIMIT 1');
-        $stmtBuscar->execute([':correo' => $datos['correo']]);
-        $pacienteExistente = $stmtBuscar->fetch();
-
-        if (!$pacienteExistente) {
-            if ($datos['nombre'] === '') {
-                $errores[] = 'Como es tu primera vez, el nombre es obligatorio.';
-            }
-            if ($datos['apellido'] === '') {
-                $errores[] = 'Como es tu primera vez, el apellido es obligatorio.';
-            }
-        }
-    }
-
-    if (empty($errores)) {
-        try {
-            $pdo->beginTransaction();
-
-            if ($pacienteExistente) {
-                $idPaciente = (int) $pacienteExistente['id'];
-            } else {
-                $stmtPaciente = $pdo->prepare(
-                    'INSERT INTO Pacientes (nombre, apellido, correo, telefono)
-                     VALUES (:nombre, :apellido, :correo, :telefono)'
-                );
-                $stmtPaciente->execute([
-                    ':nombre'   => $datos['nombre'],
-                    ':apellido' => $datos['apellido'],
-                    ':correo'   => $datos['correo'],
-                    ':telefono' => $datos['telefono'] !== '' ? $datos['telefono'] : null,
-                ]);
-                $idPaciente = (int) $pdo->lastInsertId();
-            }
-
-            $fechaMySQL = str_replace('T', ' ', $datos['fecha_hora']);
-            if (strlen($fechaMySQL) === 16) {
-                $fechaMySQL .= ':00';
-            }
-
-            $stmtCita = $pdo->prepare(
-                "INSERT INTO Citas (id_paciente, id_medico, fecha_hora, estado)
-                 VALUES (:id_paciente, :id_medico, :fecha_hora, 'Pendiente')"
-            );
-            $stmtCita->execute([
-                ':id_paciente' => $idPaciente,
-                ':id_medico'   => $idMedico,
-                ':fecha_hora'  => $fechaMySQL,
-            ]);
-
-            $pdo->commit();
-
-            $correoConsultado = $datos['correo'];
-            $mensajeExito = 'Tu cita quedó registrada en estado Pendiente. Ya es visible para administración y en tu consulta personal.';
-            $datos = [
-                'nombre'     => '',
-                'apellido'   => '',
-                'correo'     => $correoConsultado,
-                'telefono'   => '',
-                'id_medico'  => '',
-                'fecha_hora' => '',
-            ];
-        } catch (PDOException $e) {
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
-            }
-            $errores[] = 'No se pudo completar el agendamiento: ' . $e->getMessage();
-        }
-    }
-}
-
-$correoBusqueda = trim($_GET['mi_correo'] ?? $datos['correo'] ?? '');
-$misCitas = [];
-$miPerfil = null;
-
-if ($correoBusqueda !== '' && filter_var($correoBusqueda, FILTER_VALIDATE_EMAIL)) {
-    $stmtPerfil = $pdo->prepare('SELECT id, nombre, apellido, correo, telefono FROM Pacientes WHERE correo = :correo LIMIT 1');
-    $stmtPerfil->execute([':correo' => $correoBusqueda]);
-    $miPerfil = $stmtPerfil->fetch();
-
-    if ($miPerfil) {
-        $stmtMisCitas = $pdo->prepare("
-            SELECT
-                c.id,
-                c.fecha_hora,
-                c.estado,
-                m.nombre AS medico_nombre,
-                m.apellido AS medico_apellido,
-                e.nombre_esp
-            FROM Citas c
-            INNER JOIN Medicos m ON c.id_medico = m.id
-            INNER JOIN Especialidades e ON m.id_especialidad = e.id
-            WHERE c.id_paciente = :id_paciente
-            ORDER BY c.fecha_hora DESC
-        ");
-        $stmtMisCitas->execute([':id_paciente' => $miPerfil['id']]);
-        $misCitas = $stmtMisCitas->fetchAll();
-    }
-}
+$coloresAvatar = ['', 'avatar-teal', 'avatar-indigo', 'avatar-amber'];
 
 require __DIR__ . '/includes/header.php';
 ?>
 
+<?php if (isset($mensajes[$msg])): ?>
+    <div class="mensaje"><?= htmlspecialchars($mensajes[$msg]) ?></div>
+<?php endif; ?>
+
 <div class="barra">
     <div>
-        <h2>Agenda tu Cita Médica</h2>
-        <p class="subtitulo">Regístrate y agenda tu cita médica directamente con Clínica Central.</p>
+        <h2>Directorio de Pacientes</h2>
+        <p class="subtitulo">Administra los registros clínicos, datos de contacto y seguimiento.</p>
     </div>
     <div class="acciones">
-        <a class="btn btn-claro" href="dashboard.php">Panel Administrativo</a>
+        <a class="btn btn-claro" href="dashboard.php">Dashboard</a>
+        <a class="btn" href="crear.php">
+            <span>+</span> Nuevo paciente
+        </a>
+        <a class="btn btn-claro" href="logout.php">Cerrar sesión</a>
     </div>
 </div>
 
-<?php if ($mensajeExito): ?>
-    <div class="mensaje"><?= htmlspecialchars($mensajeExito) ?></div>
-<?php endif; ?>
-
-<?php if ($errores): ?>
-    <div class="errores">
-        <ul>
-            <?php foreach ($errores as $e): ?>
-                <li><?= htmlspecialchars($e) ?></li>
-            <?php endforeach; ?>
-        </ul>
+<div class="grid-stats">
+    <div class="stat-card">
+        <span class="stat-label">Total Pacientes</span>
+        <span class="stat-valor"><?= count($Pacientes) ?></span>
+        <span class="stat-badge positivo">Activos en sistema</span>
     </div>
-<?php endif; ?>
-
-<div class="card-tabla" style="margin-bottom: 24px;">
-    <div class="tabla-header">
-        <div>
-            <h3 style="font-size: 17px; font-weight: 700;">Registro y Agendamiento de Cita</h3>
-            <p class="subtitulo">Si ya estás registrado, ingresa tu correo, selecciona médico y elige fecha y hora.</p>
-        </div>
+    <div class="stat-card">
+        <span class="stat-label">Citas Programadas</span>
+        <span class="stat-valor"><?= $totalCitas ?></span>
+        <span class="stat-badge info">Base de datos</span>
     </div>
-
-    <form class="formulario" method="post" action="index.php" style="max-width: 100%; border: none; box-shadow: none;">
-        <input type="hidden" name="accion" value="agendar">
-
-        <div class="campo">
-            <label for="correo">Correo electrónico *</label>
-            <input type="email" id="correo" name="correo" maxlength="120"
-                   placeholder="tu.correo@ejemplo.com"
-                   value="<?= htmlspecialchars($datos['correo']) ?>" required>
-        </div>
-
-        <div class="campo">
-            <label for="nombre">Nombre (obligatorio si eres paciente nuevo)</label>
-            <input type="text" id="nombre" name="nombre" maxlength="80"
-                   value="<?= htmlspecialchars($datos['nombre']) ?>">
-        </div>
-
-        <div class="campo">
-            <label for="apellido">Apellido (obligatorio si eres paciente nuevo)</label>
-            <input type="text" id="apellido" name="apellido" maxlength="80"
-                   value="<?= htmlspecialchars($datos['apellido']) ?>">
-        </div>
-
-        <div class="campo">
-            <label for="telefono">Teléfono (opcional)</label>
-            <input type="text" id="telefono" name="telefono" maxlength="20"
-                   placeholder="Ej. 3101234567"
-                   value="<?= htmlspecialchars($datos['telefono']) ?>">
-        </div>
-
-        <div class="campo">
-            <label for="id_medico">Especialidad y Médico *</label>
-            <select id="id_medico" name="id_medico" required
-                    style="width: 100%; padding: 10px 12px; border: 1px solid var(--borde); border-radius: 8px; font-size: 14px; background: #fff;">
-                <option value="">Selecciona una especialidad y médico...</option>
-                <?php foreach ($medicos as $m): ?>
-                    <option value="<?= $m['id'] ?>" <?= ((string) $m['id'] === (string) $datos['id_medico']) ? 'selected' : '' ?>>
-                        <?= htmlspecialchars($m['nombre_esp'] . ' — Dr(a). ' . $m['nombre'] . ' ' . $m['apellido']) ?>
-                    </option>
-                <?php endforeach; ?>
-            </select>
-        </div>
-
-        <div class="campo">
-            <label for="fecha_hora">Fecha y hora *</label>
-            <input type="datetime-local" id="fecha_hora" name="fecha_hora"
-                   min="<?= date('Y-m-d\TH:i') ?>"
-                   value="<?= htmlspecialchars($datos['fecha_hora']) ?>" required>
-        </div>
-
-        <div class="botones">
-            <button type="submit" class="btn">Agendar mi cita</button>
-        </div>
-    </form>
+    <div class="stat-card">
+        <span class="stat-label">Especialidades</span>
+        <span class="stat-valor"><?= $totalEspecialidades ?></span>
+        <span class="stat-badge neutro">Clínica Central</span>
+    </div>
 </div>
 
-<div class="card-tabla">
-    <div class="tabla-header">
-        <div>
-            <h3 style="font-size: 17px; font-weight: 700;">Mis Citas</h3>
-            <p class="subtitulo">Consulta únicamente tus citas registradas con tu correo.</p>
+<?php if (empty($Pacientes)): ?>
+    <div class="vacio">No hay pacientes registrados.</div>
+<?php else: ?>
+    <div class="card-tabla">
+        <div class="tabla-header">
+            <div class="buscador">
+                <input type="text" id="buscarPaciente" placeholder="Buscar por nombre, correo o teléfono..." onkeyup="filtrarTabla()">
+            </div>
+            <span class="contador-registros">Mostrando <strong><?= count($Pacientes) ?></strong> registros</span>
         </div>
-        <form method="get" action="index.php" style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <input type="email" name="mi_correo" placeholder="Ingresa tu correo..."
-                   value="<?= htmlspecialchars($correoBusqueda) ?>"
-                   style="padding: 9px 14px; border: 1px solid var(--borde); border-radius: 8px; font-size: 14px;" required>
-            <button type="submit" class="btn btn-claro btn-sm">Consultar</button>
-        </form>
-    </div>
 
-    <?php if ($correoBusqueda !== ''): ?>
         <div class="tabla-responsive">
-            <table>
+            <table id="tablaPacientes">
                 <thead>
                     <tr>
-                        <th>Cita</th>
-                        <th>Especialidad</th>
-                        <th>Médico</th>
-                        <th>Fecha y hora</th>
-                        <th>Estado</th>
+                        <th>ID</th>
+                        <th>Paciente</th>
+                        <th>Correo electrónico</th>
+                        <th>Teléfono</th>
+                        <th>Fecha de registro</th>
+                        <th class="texto-derecha">Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
-                <?php if (!$miPerfil): ?>
+                <?php foreach ($Pacientes as $i => $u): ?>
+                    <?php
+                        $iniciales = strtoupper(
+                            mb_substr($u['nombre'], 0, 1) . mb_substr($u['apellido'], 0, 1)
+                        );
+                        $claseAvatar = $coloresAvatar[$i % count($coloresAvatar)];
+                    ?>
                     <tr>
-                        <td colspan="5" style="text-align: center; color: #64748b;">
-                            No hay un paciente registrado con el correo <strong><?= htmlspecialchars($correoBusqueda) ?></strong>.
+                        <td><span class="badge-id">#<?= str_pad((string) $u['id'], 3, '0', STR_PAD_LEFT) ?></span></td>
+                        <td>
+                            <div class="paciente-info">
+                                <div class="avatar <?= $claseAvatar ?>"><?= htmlspecialchars($iniciales) ?></div>
+                                <div>
+                                    <div class="paciente-nombre"><?= htmlspecialchars($u['nombre'] . ' ' . $u['apellido']) ?></div>
+                                    <div class="paciente-estado"><?= !empty($u['telefono']) ? 'Paciente activo' : 'Sin teléfono' ?></div>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="texto-suave"><?= htmlspecialchars($u['correo']) ?></td>
+                        <td>
+                            <?php if (!empty($u['telefono'])): ?>
+                                <span class="badge-tel"><?= htmlspecialchars($u['telefono']) ?></span>
+                            <?php else: ?>
+                                <span class="sin-dato">No registrado</span>
+                            <?php endif; ?>
+                        </td>
+                        <td class="texto-suave"><?= htmlspecialchars($u['creado_en']) ?></td>
+                        <td class="acciones">
+                            <a class="btn btn-claro btn-sm" href="editar.php?id=<?= $u['id'] ?>">Editar</a>
+                            <form method="post" action="eliminar.php"
+                                  onsubmit="return confirm('¿Eliminar este paciente?');">
+                                <input type="hidden" name="id" value="<?= $u['id'] ?>">
+                                <button type="submit" class="btn btn-peligro btn-sm">Eliminar</button>
+                            </form>
                         </td>
                     </tr>
-                <?php elseif (empty($misCitas)): ?>
-                    <tr>
-                        <td colspan="5" style="text-align: center; color: #64748b;">
-                            <strong><?= htmlspecialchars($miPerfil['nombre'] . ' ' . $miPerfil['apellido']) ?></strong> aún no tiene citas agendadas.
-                        </td>
-                    </tr>
-                <?php else: ?>
-                    <?php foreach ($misCitas as $cita): ?>
-                        <?php
-                            $estado = $cita['estado'];
-                            $claseBadge = 'neutro';
-                            if ($estado === 'Confirmada') $claseBadge = 'positivo';
-                            elseif ($estado === 'Pendiente') $claseBadge = 'info';
-                            elseif ($estado === 'Cancelada') $claseBadge = 'peligro-badge';
-                        ?>
-                        <tr>
-                            <td><span class="badge-id">#<?= str_pad((string) $cita['id'], 3, '0', STR_PAD_LEFT) ?></span></td>
-                            <td><span class="badge-tel"><?= htmlspecialchars($cita['nombre_esp']) ?></span></td>
-                            <td>Dr(a). <?= htmlspecialchars($cita['medico_nombre'] . ' ' . $cita['medico_apellido']) ?></td>
-                            <td class="texto-suave"><?= htmlspecialchars($cita['fecha_hora']) ?></td>
-                            <td><span class="stat-badge <?= $claseBadge ?>"><?= htmlspecialchars($estado) ?></span></td>
-                        </tr>
-                    <?php endforeach; ?>
-                <?php endif; ?>
+                <?php endforeach; ?>
                 </tbody>
             </table>
         </div>
-    <?php endif; ?>
-</div>
+    </div>
+<?php endif; ?>
 
 <?php require __DIR__ . '/includes/footer.php'; ?>

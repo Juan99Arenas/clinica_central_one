@@ -1,4 +1,6 @@
 <?php
+require __DIR__ . '/includes/auth.php';
+exigirRol('admin');
 require __DIR__ . '/includes/conexion.php';
 
 $totalPacientes      = (int) $pdo->query('SELECT COUNT(*) FROM Pacientes')->fetchColumn();
@@ -41,6 +43,7 @@ require __DIR__ . '/includes/header.php';
         <a class="btn" href="crear.php">
             <span>+</span> Nuevo paciente
         </a>
+        <a class="btn btn-claro" href="logout.php">Cerrar sesión</a>
     </div>
 </div>
 

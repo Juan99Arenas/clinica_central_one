@@ -1,12 +1,16 @@
 <?php
+require __DIR__ . '/includes/auth.php';
+exigirRol('admin');
 require __DIR__ . '/includes/conexion.php';
 
 $errores = [];
-$datos = ['nombre' => '', 'apellido' => '', 'correo' => '', 'telefono' => ''];
+$datos = ['nombre' => '', 'apellido' => '', 'correo' => '', 'telefono' => '', 'password' => ''];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     foreach ($datos as $campo => $_) {
-        $datos[$campo] = trim($_POST[$campo] ?? '');
+        $datos[$campo] = $campo === 'password'
+            ? ($_POST[$campo] ?? '')
+            : trim($_POST[$campo] ?? '');
     }
 
     if ($datos['nombre'] === '')   $errores[] = 'El nombre es obligatorio.';
@@ -15,17 +19,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($datos['telefono'] !== '' && !preg_match('/^[0-9+\s-]{7,20}$/', $datos['telefono'])) {
         $errores[] = 'El teléfono no es válido.';
     }
+    if (strlen($datos['password']) < 6) {
+        $errores[] = 'La contraseña debe tener al menos 6 caracteres.';
+    }
 
     if (empty($errores)) {
         try {
-            // CORREGIDO: Se cambió 'usuarios' por 'Pacientes'
-            $sql = 'INSERT INTO Pacientes (nombre, apellido, correo, telefono) VALUES (:nombre, :apellido, :correo, :telefono)';
+            $sql = 'INSERT INTO Pacientes (nombre, apellido, correo, password_hash, telefono)
+                    VALUES (:nombre, :apellido, :correo, :password_hash, :telefono)';
             $stmt = $pdo->prepare($sql);
             $stmt->execute([
-                ':nombre'   => $datos['nombre'],
-                ':apellido' => $datos['apellido'],
-                ':correo'   => $datos['correo'],
-                ':telefono' => $datos['telefono'] !== '' ? $datos['telefono'] : null,
+                ':nombre'        => $datos['nombre'],
+                ':apellido'      => $datos['apellido'],
+                ':correo'        => $datos['correo'],
+                ':password_hash' => password_hash($datos['password'], PASSWORD_DEFAULT),
+                ':telefono'      => $datos['telefono'] !== '' ? $datos['telefono'] : null,
             ]);
             header('Location: index.php?msg=creado');
             exit;
@@ -62,6 +70,10 @@ require __DIR__ . '/includes/header.php';
     <div class="campo">
         <label for="correo">Correo electrónico</label>
         <input type="email" id="correo" name="correo" maxlength="120" value="<?= htmlspecialchars($datos['correo']) ?>" required>
+    </div>
+    <div class="campo">
+        <label for="password">Contraseña de acceso al portal</label>
+        <input type="password" id="password" name="password" minlength="6" required>
     </div>
     <div class="campo">
         <label for="telefono">Teléfono (opcional)</label>
