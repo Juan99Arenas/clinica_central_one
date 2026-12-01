@@ -9,7 +9,7 @@
 <body>
     <nav class="navbar">
         <div class="navbar-contenido">
-            <a href="dashboard.php" class="marca">
+            <a href="index.php" class="marca">
                 <span class="marca-icono">+</span>
                 <div>
                     <span class="marca-titulo">Clínica Central</span>
@@ -17,8 +17,9 @@
                 </div>
             </a>
             <div class="nav-links">
+                <a href="index.php">Agendar Cita</a>
                 <a href="dashboard.php">Dashboard</a>
-                <a href="index.php">Pacientes</a>
+                <a href="pacientes.php">Pacientes</a>
             </div>
         </div>
     </nav>
