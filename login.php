@@ -2,6 +2,11 @@
 session_start();
 require __DIR__ . '/includes/conexion.php';
 
+if (!empty($_SESSION['usuario_id']) && !empty($_SESSION['rol'])) {
+    header('Location: ' . ($_SESSION['rol'] === 'admin' ? 'dashboard.php' : 'portal_paciente.php'));
+    exit;
+}
+
 $error = '';
 $correo = '';
 
@@ -48,13 +53,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <html lang="es">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Iniciar sesión — Clínica Central</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div class="contenedor">
-    <form class="formulario" method="post" action="login.php">
+    <form class="formulario" method="post" action="login.php" style="margin: 40px auto;">
         <h2>Iniciar sesión</h2>
+        <p class="subtitulo" style="margin-bottom: 16px;">Clínica Central — Acceso al sistema</p>
         <?php if ($error): ?>
             <div class="errores"><?= htmlspecialchars($error) ?></div>
         <?php endif; ?>
