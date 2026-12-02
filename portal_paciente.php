@@ -4,10 +4,66 @@ exigirRol('paciente');
 require __DIR__ . '/includes/conexion.php';
 
 $idPaciente = (int) $_SESSION['usuario_id'];
+$errores = [];
+$exito = '';
 
 $stmtPac = $pdo->prepare('SELECT id, nombre, apellido, correo, telefono, creado_en FROM Pacientes WHERE id = :id');
 $stmtPac->execute([':id' => $idPaciente]);
 $paciente = $stmtPac->fetch();
+
+if (!$paciente) {
+    header('Location: logout.php');
+    exit;
+}
+
+$medicos = $pdo->query("
+    SELECT m.id, m.nombre, m.apellido, e.nombre_esp
+    FROM Medicos m
+    INNER JOIN Especialidades e ON m.id_especialidad = e.id
+    ORDER BY e.nombre_esp ASC, m.nombre ASC
+")->fetchAll();
+
+$idMedicoSeleccionado = (int) ($_POST['id_medico'] ?? 0);
+$fechaHoraInput = trim($_POST['fecha_hora'] ?? '');
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if ($idMedicoSeleccionado <= 0) {
+        $errores[] = 'Selecciona un médico.';
+    } else {
+        $stmtMed = $pdo->prepare('SELECT id FROM Medicos WHERE id = :id');
+        $stmtMed->execute([':id' => $idMedicoSeleccionado]);
+        if (!$stmtMed->fetch()) {
+            $errores[] = 'El médico seleccionado no existe.';
+        }
+    }
+
+    if ($fechaHoraInput === '') {
+        $errores[] = 'Selecciona la fecha y hora de la cita.';
+    } else {
+        $dt = DateTime::createFromFormat('Y-m-d\TH:i', $fechaHoraInput)
+            ?: DateTime::createFromFormat('Y-m-d H:i:s', $fechaHoraInput);
+        if (!$dt) {
+            $errores[] = 'La fecha y hora no tienen un formato válido.';
+        } else {
+            $fechaHoraSql = $dt->format('Y-m-d H:i:00');
+        }
+    }
+
+    if (empty($errores)) {
+        $stmtInsert = $pdo->prepare("
+            INSERT INTO Citas (id_paciente, id_medico, fecha_hora, estado)
+            VALUES (:id_paciente, :id_medico, :fecha_hora, 'Pendiente')
+        ");
+        $stmtInsert->execute([
+            ':id_paciente' => $idPaciente,
+            ':id_medico'   => $idMedicoSeleccionado,
+            ':fecha_hora'  => $fechaHoraSql,
+        ]);
+        $exito = 'Tu cita fue agendada correctamente en estado Pendiente.';
+        $idMedicoSeleccionado = 0;
+        $fechaHoraInput = '';
+    }
+}
 
 $stmtCitas = $pdo->prepare("
     SELECT
@@ -32,12 +88,52 @@ require __DIR__ . '/includes/header.php';
 <div class="barra">
     <div>
         <h2>Mi Portal de Paciente</h2>
-        <p class="subtitulo">Consulta tu información personal y tus citas programadas.</p>
+        <p class="subtitulo">Agenda nuevas citas médicas y consulta las que ya tienes programadas.</p>
     </div>
     <a class="btn btn-claro" href="logout.php">Cerrar sesión</a>
 </div>
 
-<?php if ($paciente): ?>
+<?php if ($exito !== ''): ?>
+    <div class="mensaje"><?= htmlspecialchars($exito) ?></div>
+<?php endif; ?>
+
+<?php if ($errores): ?>
+    <div class="errores"><ul>
+        <?php foreach ($errores as $e): ?><li><?= htmlspecialchars($e) ?></li><?php endforeach; ?>
+    </ul></div>
+<?php endif; ?>
+
+<div class="card-tabla" style="margin-bottom: 24px;">
+    <div class="tabla-header">
+        <div>
+            <h3 style="font-size: 17px; font-weight: 700;">Agendar Nueva Cita</h3>
+            <p class="subtitulo">Elige especialidad/médico y la fecha y hora deseada.</p>
+        </div>
+    </div>
+    <div style="padding: 20px;">
+        <form class="formulario" method="post" action="portal_paciente.php" style="box-shadow: none; border: none; padding: 0; max-width: 100%;">
+            <div class="campo">
+                <label for="id_medico">Médico y especialidad</label>
+                <select id="id_medico" name="id_medico" required style="width: 100%; padding: 10px 12px; border: 1px solid var(--borde); border-radius: 8px; font-size: 14px; background: #fff;">
+                    <option value="">-- Selecciona un médico --</option>
+                    <?php foreach ($medicos as $med): ?>
+                        <option value="<?= (int) $med['id'] ?>" <?= $idMedicoSeleccionado === (int) $med['id'] ? 'selected' : '' ?>>
+                            <?= htmlspecialchars($med['nombre_esp'] . ' — Dr(a). ' . $med['nombre'] . ' ' . $med['apellido']) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="campo">
+                <label for="fecha_hora">Fecha y hora</label>
+                <input type="datetime-local" id="fecha_hora" name="fecha_hora" value="<?= htmlspecialchars($fechaHoraInput) ?>" required>
+            </div>
+            <div class="botones">
+                <button type="submit" class="btn">Agendar cita</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <div class="card-tabla" style="margin-bottom: 24px;">
     <div class="tabla-header">
         <h3 style="font-size: 17px; font-weight: 700;">Mis Datos</h3>
@@ -52,7 +148,6 @@ require __DIR__ . '/includes/header.php';
         </table>
     </div>
 </div>
-<?php endif; ?>
 
 <div class="card-tabla">
     <div class="tabla-header">
