@@ -23,7 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmtAdmin->execute([':correo' => $correo]);
         $admin = $stmtAdmin->fetch();
 
-        if ($admin && password_verify($password, $admin['password_hash'])) {
+        if ($admin && !empty($admin['password_hash']) && password_verify($password, $admin['password_hash'])) {
             session_regenerate_id(true);
             $_SESSION['usuario_id'] = (int) $admin['id'];
             $_SESSION['nombre']     = $admin['nombre'];
@@ -63,12 +63,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <form class="formulario" method="post" action="login.php" style="margin: 40px auto;">
         <h2>Iniciar sesión</h2>
         <p class="subtitulo" style="margin-bottom: 16px;">Clínica Central — Acceso al sistema</p>
+
         <?php if ($mensaje !== ''): ?>
             <div class="mensaje"><?= htmlspecialchars($mensaje) ?></div>
         <?php endif; ?>
-        <?php if ($error): ?>
+
+        <?php if ($error !== ''): ?>
             <div class="errores"><?= htmlspecialchars($error) ?></div>
         <?php endif; ?>
+
         <div class="campo">
             <label for="correo">Correo electrónico</label>
             <input type="email" id="correo" name="correo" value="<?= htmlspecialchars($correo) ?>" required>
