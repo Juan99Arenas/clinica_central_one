@@ -57,13 +57,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (empty($errores)) {
         try {
             if ($tipo === 'admin') {
-                $sql = 'INSERT INTO Usuarios (nombre, correo, password_hash)
-                        VALUES (:nombre, :correo, :password_hash)';
+                $sql = 'INSERT INTO Usuarios (nombre, correo, password_hash, rol)
+                        VALUES (:nombre, :correo, :password_hash, :rol)';
                 $stmt = $pdo->prepare($sql);
                 $stmt->execute([
                     ':nombre'        => $datos['nombre'],
                     ':correo'        => $datos['correo'],
                     ':password_hash' => password_hash($datos['password'], PASSWORD_DEFAULT),
+                    ':rol'           => 'admin',
                 ]);
             } else {
                 $sql = 'INSERT INTO Pacientes (nombre, apellido, correo, password_hash, telefono)
