@@ -8,6 +8,7 @@ if (!empty($_SESSION['usuario_id']) && !empty($_SESSION['rol'])) {
 }
 
 $error = '';
+$mensaje = isset($_GET['registrado']) ? 'Cuenta creada correctamente. Ahora inicia sesión.' : '';
 $correo = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -62,6 +63,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <form class="formulario" method="post" action="login.php" style="margin: 40px auto;">
         <h2>Iniciar sesión</h2>
         <p class="subtitulo" style="margin-bottom: 16px;">Clínica Central — Acceso al sistema</p>
+        <?php if ($mensaje !== ''): ?>
+            <div class="mensaje"><?= htmlspecialchars($mensaje) ?></div>
+        <?php endif; ?>
         <?php if ($error): ?>
             <div class="errores"><?= htmlspecialchars($error) ?></div>
         <?php endif; ?>
@@ -75,6 +79,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
         <div class="botones">
             <button type="submit" class="btn">Entrar</button>
+            <a class="btn btn-claro" href="registro.php">Registrarse</a>
         </div>
     </form>
 </div>
